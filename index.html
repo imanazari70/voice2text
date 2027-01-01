@@ -52,6 +52,10 @@ label.file input { display:none; }
 .w.now { background:var(--hl); }
 .empty { display:block; color:var(--muted); font-size:15px; text-align:center; padding:58px 12px; }
 progress { width:min(180px,40vw); height:8px; vertical-align:middle; accent-color:var(--accent); }
+#dl .model-progress { display:block; width:100%; height:12px; margin:10px 0 6px; }
+#dl .model-progress-title { display:flex; justify-content:space-between; gap:12px; align-items:center; }
+#dl .model-progress-title strong { color:var(--accent); font-variant-numeric:tabular-nums; }
+#dl .model-progress-meta { color:var(--muted); font-size:12px; direction:rtl; }
 select { min-width:130px; }
 @media(max-width:600px) {
   body { padding:12px 10px 28px; }
@@ -385,8 +389,11 @@ async function cachedFetch(url) {
       const hit = await cache.match(absolute);
       if (hit) return hit;
       const response = await fetch(absolute);
+      // Return the streaming response immediately so the UI can report real network progress.
+      // Cache Storage consumes a clone in the background; the original remains readable below.
       if (response.ok) {
-        try { await cache.put(absolute, response.clone()); } catch (e) { console.warn("Could not persist model cache", e); }
+        try { cache.put(absolute, response.clone()).catch(e => console.warn("Could not persist model cache", e)); }
+        catch (e) { console.warn("Could not persist model cache", e); }
       }
       return response;
     } catch (e) {
@@ -549,7 +556,13 @@ function getModel(i) {
   loading[M.file] = { p, done, fail };
   (async () => {
     const dl = $("dl"); dl.hidden = false;
-    const show = (a, b) => dl.innerHTML = `Downloading the ${esc(M.name)} model… <progress value="${a}" max="${b || 1}"></progress> ${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
+    const show = (a, b) => {
+      const pct = b > 0 ? Math.min(100, Math.floor(a / b * 100)) : 0;
+      const bar = b > 0
+        ? `<progress class="model-progress" value="${a}" max="${b}" aria-label="پیشرفت دانلود مدل"></progress>`
+        : `<progress class="model-progress" aria-label="پیشرفت دانلود مدل"></progress>`;
+      dl.innerHTML = `<div class="model-progress-title">در حال دانلود مدل ${esc(M.name)}… <strong>${b > 0 ? pct + "٪" : ""}</strong></div>${bar}<div class="model-progress-meta">${(a / 1e6).toFixed(1)} از ${(b / 1e6).toFixed(1)} مگابایت</div>`;
+    };
     try {
       const r = await fetchModelFile(BASE + M.file);
       // A Cache Storage hit is still read here, but it does not trigger a network download.
