@@ -515,11 +515,24 @@ let worker, recording = null, recAudio = [], fileMode = false, ready = false;
 let paras = [[]], frozen = [], openW = [], tail = [];  // frozen words, per recording (paragraph)
 const loaded = {}, loading = {};
 
-const MODEL_INDEX = { en: MODELS.findIndex(m => m.file === "en-ru-uk.tzf"), ar: MODELS.findIndex(m => m.file === "ar.tzf"), fa: MODELS.findIndex(m => m.file === "fa.tzf") };
-function selectedModel() { return MODEL_INDEX[$("model-choice").value] ?? MODEL_INDEX.fa; }
+// Explicitly map each visible language to its own tinyasr model file.
+// English uses the en-ru-uk bundle; Arabic and Persian each have a dedicated model.
+const MODEL_INDEX = Object.freeze({
+  fa: MODELS.findIndex(m => m.file === "fa.tzf"),
+  ar: MODELS.findIndex(m => m.file === "ar.tzf"),
+  en: MODELS.findIndex(m => m.file === "en-ru-uk.tzf")
+});
+const MODEL_LABEL = Object.freeze({ fa: "فارسی", ar: "عربی", en: "انگلیسی" });
+for (const lang of Object.keys(MODEL_INDEX)) {
+  if (MODEL_INDEX[lang] < 0) throw new Error(`مدل زبان ${lang} در فهرست MODELS پیدا نشد.`);
+}
+function selectedModel() {
+  const lang = $("model-choice").value || "fa";
+  return MODEL_INDEX[lang] ?? MODEL_INDEX.fa;
+}
 function fillLangs() {
   const lang = $("model-choice").value || "fa";
-  const mi = MODEL_INDEX[lang] ?? MODEL_INDEX.fa;
+  const mi = selectedModel();
   $("model").value = String(mi);
   $("lang").value = lang;
   $("model").hidden = true;
@@ -726,16 +739,18 @@ function showLid(r, sec, minP) {
 }
 
 
-// مدل و زبان در این نسخه ثابت و فقط فارسی هستند.
+// Load exactly the model selected in the language dropdown before starting recognition.
 $("mic").onclick = async () => {
   if (recording) { stopMic(); return; }
   fileMode = false; $("player").style.display = "none"; $("save").hidden = true;
-  const startLang = $("model-choice").value;
+  const startLang = $("model-choice").value || "fa";
   const mi = selectedModel();
+  const chosen = MODELS[mi];
   fillLangs();
   busy(true);
   try {
-    if (!loaded[MODELS[mi].file]) status("Downloading the model…");
+    if (!chosen) throw new Error("مدل زبان انتخاب‌شده پیدا نشد.");
+    if (!loaded[chosen.file]) status(`در حال دریافت مدل ${MODEL_LABEL[startLang] || startLang}…`);
     await getModel(mi);
     recAudio = [];
     newPara();  // a new recording, a new paragraph
@@ -932,8 +947,10 @@ document.addEventListener("drop", ev => { ev.preventDefault(); ev.dataTransfer.f
 $("clear").onclick = clearText;
 $("model-choice").addEventListener("change", () => {
   fillLangs();
-  const label = { fa: "فارسی", ar: "عربی", en: "انگلیسی" }[$("model-choice").value];
-  status(`زبان تشخیص گفتار روی ${label} تنظیم شد. مدل در اولین استفاده دانلود می‌شود.`);
+  const lang = $("model-choice").value;
+  const mi = selectedModel();
+  const modelFile = MODELS[mi].file;
+  status(`زبان روی ${MODEL_LABEL[lang]} تنظیم شد. مدل اختصاصی (${modelFile}) هنگام شروع ضبط یا پردازش فایل بارگیری می‌شود.`);
 });
 $("copy").onclick = async () => {
   const text = paras.map(p => p.map(w => w.text).join(" ")).join("\n\n").trim();
