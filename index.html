@@ -779,7 +779,7 @@ $("mic").onclick = async () => {
     worker.postMessage({ type: "start", file: MODELS[mi].file, lang: code(MODELS[mi].file, startLang || theLang()) });
     recording = { stream, ctx, rec };
     $("mic").disabled = false; $("mic").textContent = "■ توقف ضبط"; $("mic").classList.add("on");
-    status(auto() ? `Listening… (${esc(langName(startLang))}, detecting the language)` : "Listening…");
+    status(auto() ? `در حال گوش دادن ... (${esc(langName(startLang))}, detecting the language)` : "در حال گوش دادن ...");
   } catch (err) { busy(false); status("Microphone: " + esc(err.message)); }
 };
 // one detection at a time, at 1, 2 and 5 s of speech (pauses do not count); a sure answer that is not the current language switches
@@ -796,12 +796,12 @@ function autoStep(rec) {
     if (!r) return;
     if (!r.sure) return;  // not sure: keep going (the next check hears more; at Stop the likeliest may be taken)
     if (!(r.lang in MODEL_OF)) {
-      if (recording?.rec === rec) status(`Listening… this sounds like ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%), which no model recognizes yet; staying with ${esc(langName(rec.lang))}`);
+      if (recording?.rec === rec) status(`در حال گوش دادن ... this sounds like ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%), which no model recognizes yet; staying with ${esc(langName(rec.lang))}`);
       return;
     }
     if (r.lang === rec.lang) {
       rec.confirmed = true; saveLang(r.lang);
-      if (recording?.rec === rec) status(`Listening… ${esc(langName(r.lang))} (detected, ${Math.round(100 * r.p)}%)`);
+      if (recording?.rec === rec) status(`در حال گوش دادن ... ${esc(langName(r.lang))} (detected, ${Math.round(100 * r.p)}%)`);
       return;
     }
     if (rec.confirmed && r.p < 0.8) return;  // a confirmed language moves only on a clearly surer answer (no ru/uk flip-flop)
@@ -831,14 +831,14 @@ async function finalCheck(rec) {
 }
 async function switchTo(rec, r, sure = true) {
   const mi = MODEL_OF[r.lang];
-  if (recording?.rec === rec) status(`Listening… switching to ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%)${loaded[MODELS[mi].file] ? "" : ", downloading its model"}`);
+  if (recording?.rec === rec) status(`در حال گوش دادن ... switching to ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%)${loaded[MODELS[mi].file] ? "" : ", downloading its model"}`);
   await getModel(mi);
   if ((recording && recording.rec !== rec) || fileMode || rec.cleared || (rec.done && paras[paras.length - 1] !== rec.para)) return;  // something newer started meanwhile
   rec.lang = r.lang; rec.file = MODELS[mi].file;
   const live = recording?.rec === rec;
   worker.postMessage({ type: "replay", file: rec.file, lang: code(rec.file, r.lang), chunks: recAudio.map(c => c.slice()), finish: !live });
   const what = `${esc(langName(r.lang))} (${sure ? "detected" : "likeliest, not sure"}, ${Math.round(100 * r.p)}%)`;
-  status(live ? `Listening… ${what}` : `Done: ${what}`);
+  status(live ? `در حال گوش دادن ... ${what}` : `Done: ${what}`);
 }
 // The microphone at the device's own rate (a 16 kHz AudioContext on a 48 kHz input gives silence on some setups),
 // resampled to 16 kHz in the worklet (linear interpolation over a 3-tap average), 40 ms pieces to onChunk.
