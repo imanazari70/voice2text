@@ -57,6 +57,7 @@ progress { width:min(180px,40vw); height:8px; vertical-align:middle; accent-colo
 #dl .model-progress-title strong { color:var(--accent); font-variant-numeric:tabular-nums; }
 #dl .model-progress-meta { color:var(--muted); font-size:12px; direction:rtl; }
 select { min-width:130px; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @media(max-width:600px) {
   body { padding:12px 10px 28px; }
   main { padding:20px 15px; border-radius:20px; }
@@ -75,9 +76,12 @@ select { min-width:130px; }
     <a href="https://github.com/dkaraush/tinyasr">tinyasr</a></div>
   <div class="bar">
     <button id="mic" class="primary" disabled>● شروع ضبط</button>
+    <label for="model-choice" class="sr-only">زبان تشخیص گفتار</label>
+    <select id="model-choice" disabled aria-label="انتخاب زبان مدل"><option value="fa">فارسی</option><option value="ar">عربی</option><option value="en">انگلیسی</option></select>
     <select id="model" disabled hidden aria-hidden="true" tabindex="-1"></select>
     <select id="lang" disabled hidden aria-hidden="true" tabindex="-1"><option value="fa">فارسی</option></select>
     <label class="file" id="filebtn">انتخاب فایل صوتی یا ویدیویی<input type="file" id="file" accept="audio/*,video/*" disabled></label>
+    <button id="copy" disabled>کپی متن</button>
     <button id="clear" disabled>پاک‌کردن متن</button>
     <button id="save" hidden>ذخیره فایل صوتی</button>
   </div>
@@ -511,10 +515,13 @@ let worker, recording = null, recAudio = [], fileMode = false, ready = false;
 let paras = [[]], frozen = [], openW = [], tail = [];  // frozen words, per recording (paragraph)
 const loaded = {}, loading = {};
 
+const MODEL_INDEX = { en: MODELS.findIndex(m => m.file === "en-ru-uk.tzf"), ar: MODELS.findIndex(m => m.file === "ar.tzf"), fa: MODELS.findIndex(m => m.file === "fa.tzf") };
+function selectedModel() { return MODEL_INDEX[$("model-choice").value] ?? MODEL_INDEX.fa; }
 function fillLangs() {
-  // Persian-only mode: keep the internal selectors fixed and hidden.
-  $("model").value = "3"; // fa.tzf in the original model catalogue
-  $("lang").value = "fa";
+  const lang = $("model-choice").value || "fa";
+  const mi = MODEL_INDEX[lang] ?? MODEL_INDEX.fa;
+  $("model").value = String(mi);
+  $("lang").value = lang;
   $("model").hidden = true;
   $("lang").hidden = true;
 }
@@ -531,9 +538,8 @@ function engineWorker(id) {
   return w;
 }
 async function boot() {
-  $("model").innerHTML = `<option value="3">فارسی</option>`;
-  $("model").value = "3";
-  $("lang").value = "fa";
+  $("model").innerHTML = MODELS.map((m, i) => `<option value="${i}">${esc(m.name)}</option>`).join("");
+  $("model-choice").value = "fa";
   fillLangs();
   const [wasm, vad, para, mt] = await Promise.all([
     pick("tinyasr"),
@@ -619,8 +625,8 @@ let rtfHint = "";
 function onWorker(ev) {
   const m = ev.data;
   if (m.type === "ready") {
-    ready = true; ["mic", "model", "lang", "clear", "file"].forEach(id => $(id).disabled = false);
-    status(`آماده‌به‌کار${m.threads > 1 ? ` (${m.threads} رشته پردازشی)` : ""}. مدل فارسی هنگام اولین استفاده دانلود می‌شود.`);
+    ready = true; ["mic", "model", "lang", "clear", "file", "model-choice", "copy"].forEach(id => $(id).disabled = false);
+    status(`آماده‌به‌کار${m.threads > 1 ? ` (${m.threads} رشته پردازشی)` : ""}. مدل زبان انتخاب‌شده هنگام اولین استفاده دانلود می‌شود.`);
   } else if (m.type === "loaded") {
     loaded[m.file] = true; $("dl").hidden = true;
     if (loading[m.file]) { loading[m.file].done(); delete loading[m.file]; }
@@ -637,13 +643,13 @@ function onWorker(ev) {
     }
     show();
   } else if (m.type === "progress") {
-    status(`در حال تبدیل گفتار فارسی به متن… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}٪`);
+    status(`در حال تبدیل گفتار ${esc(langName(m.lang || theLang()))} به متن… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}٪`);
   } else if (m.type === "filedone") {
     status(`Done (${esc(langName(m.lang))}): ${(1 / m.rtf).toFixed(1)}× faster than real time on this device. Click a word to play from it.`);
     busy(false);
   }
 }
-function busy(b) { ["mic", "model", "lang", "file"].forEach(id => $(id).disabled = b); }
+function busy(b) { ["mic", "model", "lang", "file", "model-choice"].forEach(id => $(id).disabled = b); }
 // the language to recognize in: always one (picked by hand, or the last one tinylid was sure of)
 const theLang = () => auto() ? lastLang() : $("lang").value;
 
@@ -724,8 +730,9 @@ function showLid(r, sec, minP) {
 $("mic").onclick = async () => {
   if (recording) { stopMic(); return; }
   fileMode = false; $("player").style.display = "none"; $("save").hidden = true;
-  const startLang = "fa";
-  const mi = 3;
+  const startLang = $("model-choice").value;
+  const mi = selectedModel();
+  fillLangs();
   busy(true);
   try {
     if (!loaded[MODELS[mi].file]) status("Downloading the model…");
@@ -884,13 +891,14 @@ async function transcribeFile(f) {
   pl.style.height = video ? "" : "54px"; pl.style.background = video ? "#000" : "transparent";
   busy(true);
   try {
-    const mi = 3;
+    const mi = selectedModel();
+    const selectedLang = $("model-choice").value;
     status(`در حال آماده‌سازی فایل «${esc(f.name)}»…`);
     const tmp = new AudioContext(), dec = await tmp.decodeAudioData(await f.arrayBuffer()); tmp.close();
     const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000);
     const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
     const x = (await off.startRendering()).getChannelData(0).slice();
-    let L = auto() ? null : theLang(), file = MODELS[mi]?.file;
+    let L = auto() ? null : selectedLang, file = MODELS[mi]?.file;
     if (auto()) {
       // all the speech tinylid can take (<= 30 s; the more it hears, the surer it is), else the shorter windows; else the
       // remembered language
@@ -922,6 +930,24 @@ $("file").onchange = () => $("file").files[0] && transcribeFile($("file").files[
 document.addEventListener("dragover", ev => ev.preventDefault());
 document.addEventListener("drop", ev => { ev.preventDefault(); ev.dataTransfer.files[0] && transcribeFile(ev.dataTransfer.files[0]); });
 $("clear").onclick = clearText;
+$("model-choice").addEventListener("change", () => {
+  fillLangs();
+  const label = { fa: "فارسی", ar: "عربی", en: "انگلیسی" }[$("model-choice").value];
+  status(`زبان تشخیص گفتار روی ${label} تنظیم شد. مدل در اولین استفاده دانلود می‌شود.`);
+});
+$("copy").onclick = async () => {
+  const text = paras.map(p => p.map(w => w.text).join(" ")).join("\n\n").trim();
+  if (!text) { status("متنی برای کپی‌کردن وجود ندارد."); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    status("متن با موفقیت کپی شد.");
+  } catch (err) {
+    const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove();
+    status(ok ? "متن با موفقیت کپی شد." : "کپی خودکار ممکن نشد؛ متن را انتخاب و کپی کنید.");
+  }
+};
 $("out").addEventListener("click", ev => {
   const w = ev.target.closest(".w.click"); if (!w) return;
   const pl = $("player"), t = +w.dataset.t;
