@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101522">
+<title>آوا | تبدیل متن به صدا</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./app.css">
+<script src="./app.js" defer></script>
+</head>
+<body>
+<main><nav aria-label="ابزارهای آوا"><a href="./">خانه</a> · <a href="./asr.html">تبدیل گفتار به متن</a></nav>
+<h1>تبدیل متن به صدا</h1><p>در اولین استفاده مدل دانلود می‌شود. متن شما روی همین دستگاه پردازش می‌شود.</p>
+<form id="speech">
+<label for="voice">انتخاب صدا</label>
+<select id="voice">
+  <optgroup label="Tiny‑Ava">
+    <option value="parisa">پریسا</option>
+    <option value="mana">مانا</option>
+    <option value="voa_man">گویندهٔ مرد فارسی</option>
+  </optgroup>
+  <optgroup label="Piper">
+    <option value="amir">امیر</option>
+    <option value="reza_ibrahim">رضا ابراهیم</option>
+    <option value="gyro">Gyro</option>
+  </optgroup>
+</select>
+<label for="text">متن برای خواندن</label>
+<textarea id="text" rows="6" maxlength="100" aria-describedby="text-limit" dir="auto" required placeholder="مثلاً: سلام، به آوا خوش آمدید."></textarea>
+<small id="text-limit">۰ از ۱۰۰ کاراکتر</small>
+<button id="speak" type="submit">ساخت صدا</button>
+</form>
+<p id="status" role="status"></p><progress id="progress" aria-label="پیشرفت بارگیری مدل" max="1" hidden></progress>
+<div id="result" hidden><audio id="output" aria-label="صدای ساخته‌شده" controls></audio><a id="download" download="ava.wav">دانلود فایل WAV</a></div>
+</main><script src="./tts.js" defer></script>
+</body>
+</html>

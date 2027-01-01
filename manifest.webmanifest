@@ -1,7 +1,8 @@
 {
-  "name": "آوا | تبدیل گفتار به متن",
+  "id": "./",
+  "name": "آوا | ابزارهای صوتی",
   "short_name": "آوا",
-  "description": "تبدیل گفتار فارسی و انگلیسی به متن، مستقیماً روی دستگاه",
+  "description": "تبدیل گفتار به متن و متن به صدا روی دستگاه",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,6 +11,8 @@
   "lang": "fa",
   "dir": "rtl",
   "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     {
       "src": "./icon.svg",
       "sizes": "any",

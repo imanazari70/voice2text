@@ -12,8 +12,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "دریافت پوشه web ناموفق بود." }
   $WebDir = Join-Path $TempDir "web"
   if (!(Test-Path (Join-Path $WebDir "index.html"))) { throw "web/index.html پیدا نشد." }
-  Get-ChildItem $WebDir -Force | ForEach-Object { Copy-Item $_.FullName $ProjectDir -Recurse -Force }
+  Get-ChildItem $WebDir -Force | Where-Object { $_.Name -notin @('index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg') } | ForEach-Object { Copy-Item $_.FullName $ProjectDir -Recurse -Force }
   Write-Host "کد وب دریافت شد؛ هیچ مدل، VAD یا WASM دانلود نشده است." -ForegroundColor Green
-  Write-Host "سپس اجرا کنید: py .\patch-fa.py"
 }
 finally { if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue } }

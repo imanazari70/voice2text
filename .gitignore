@@ -1,3 +1,5 @@
 .vercel/
 .DS_Store
 Thumbs.db
+tiny-ava/assets/
+tiny-ava/*.part
