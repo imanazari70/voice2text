@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>آوا | تبدیل گفتار به متن</title>
+<title>tinyasr on device</title>
 <style>
 
 :root {
@@ -70,15 +70,15 @@ select { min-width:130px; }
   <div class="sub">تبدیل گفتار روی همین دستگاه انجام می‌شود؛ فایل صوتی به سرور ارسال نمی‌شود.
     <a href="https://github.com/dkaraush/tinyasr">tinyasr</a></div>
   <div class="bar">
-    <button id="mic" class="primary" disabled>● شروع ضبط</button>
+    <button id="mic" class="primary" disabled>● Record</button>
     <select id="model" disabled></select>
     <select id="lang" disabled></select>
-    <label class="file" id="filebtn">انتخاب فایل صوتی یا ویدیویی<input type="file" id="file" accept="audio/*,video/*" disabled></label>
+    <label class="file" id="filebtn">Transcribe a file…<input type="file" id="file" accept="audio/*,video/*" disabled></label>
     <button id="clear" disabled>پاک‌کردن متن</button>
     <button id="save" hidden>ذخیره فایل صوتی</button>
   </div>
   <div id="dl" hidden></div>
-  <div id="status">در حال بارگذاری…</div>
+  <div id="status">Loading…</div>
   <div id="lid" hidden></div>
   <video id="player" controls></video>
   <div id="out"><span class="empty">متن تشخیص‌داده‌شده اینجا نمایش داده می‌شود. ضبط را شروع کنید یا فایل صوتی/ویدیویی انتخاب کنید.</span></div>
@@ -299,11 +299,80 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", 
 
 // models next to the page (repository root: models/); downloaded on first use. They're stored gzip-compressed
 // (name.gz, unpacked here); a plain file of the name is used when there's no .gz. mb: the download (gzip) size
-const BASE = "./models/";
+const BASE = "../models/";
 // langs: what the page offers; انگلیسی only in en-ru-uk (the other models still write انگلیسی words said inside their speech)
 const MODELS = [
-  { file: "en-ru-uk.tzf", name: "انگلیسی", langs: ["en"], mb: 33.4 },
-  { file: "fa.tzf", name: "فارسی", langs: ["fa"], mb: 35.8 },
+  { file: "en-ru-uk.tzf", name: "انگلیسی, Russian, Ukrainian", langs: ["en", "ru", "uk"], mb: 33.4 },
+  { file: "en-es-it-pt.tzf", name: "Spanish, Italian, Portuguese", langs: ["es", "it", "pt"], mb: 32.2 },
+  { file: "uz.tzf", name: "Uzbek", langs: ["uz-Latn", "uz-Latin-Russian", "uz-Cyrl"], mb: 34.2 },
+  // Persian v2 (TZF7, tinyasr 9: Zapformer c6 NO LSTM, ZWNJ-preserving + colloquial Neyshekar + native انگلیسی code-switching)
+  { file: "fa.tzf", name: "Persian", langs: ["fa"], mb: 35.8 },
+  { file: "en-km.tzf", name: "Khmer", langs: ["km"], mb: 30.1 },
+  // Arabic (TZF7, tinyasr 7: per-dialect decoder + ultra-soft VAD thresholds 0.10 / 0.06); انگلیسی / French words inside
+  { file: "ar.tzf", name: "Arabic (standard + 11 dialects)", langs: ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ", "ar-MA", "ar-DZ", "ar-TN", "ar-LY", "ar-SD", "ar-YE", "ar-MR"], mb: 31.3 },
+  // Indonesian + Malay (TZF4: the code also sets the decoder, so each is written its own way: karena / kerana); انگلیسی words inside kept
+  { file: "id-ms.tzf", name: "Indonesian, Malay", langs: ["id", "ms"], mb: 31.3 },
+  // French + German (TZF5, tinyasr 5: no انگلیسی block, so each language keeps to its own pieces); انگلیسی words and brands inside kept
+  { file: "fr-de.tzf", name: "French, German", langs: ["fr", "de"], mb: 32.3 },
+  // Chinese (TZF6, tinyasr 6: one timed unit per character, its own sentence ends 。？！): Simplified (zh-Hans) and Traditional
+  // (zh-Hant) from the same audio, the words as said; انگلیسی words inside kept
+  { file: "zh.tzf", name: "Chinese (Simplified, Traditional)", langs: ["zh-Hans", "zh-Hant"], mb: 37.2 },
+  // Turkish + Azerbaijani (TZF4: per-language decoder, so each keeps its own orthography and conventions); انگلیسی words inside kept
+  { file: "tr-az.tzf", name: "Turkish, Azerbaijani", langs: ["tr", "az"], mb: 31.3 },
+  // Hindi + Marathi + Urdu (TZF6: 5 codes — hi/mr with inline انگلیسی & ".", hi-Deva/mr-Deva pure Devanagari with "।", ur Nastaliq with "۔" & inline انگلیسی)
+  { file: "hi-mr-ur.tzf", name: "Hindi, Marathi, Urdu", langs: ["hi", "hi-Deva", "mr", "mr-Deva", "ur"], mb: 31.8 },
+  // Polish + Czech + Slovak (TZF6: strict per-language diacritic isolation via own.json + Central European quotes/ITN + inline انگلیسی tech/brands)
+  { file: "pl-cs-sk.tzf", name: "Polish, Czech, Slovak", langs: ["pl", "cs", "sk"], mb: 31.8 },
+  // South Slavic (TZF7, tinyasr 9: Zapformer c6 NO LSTM, strict per-code script/diacritic isolation + dual-script Serbian Cyrillic/Latin)
+  { file: "bg-sr-hr-bs-sl-mk.tzf", name: "Bulgarian, Serbian, Croatian, Bosnian, Slovenian, Macedonian", langs: ["bg", "sr", "sr_latn", "hr", "bs", "sl", "mk"], mb: 35.8 },
+  // Korean (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Hangul + inline انگلیسی tech/brands + ITN)
+  { file: "ko.tzf", name: "Korean", langs: ["ko"], mb: 36.0 },
+  // Vietnamese (TZF7, tinyasr 9: Zapformer c6 NO LSTM, full diacritics + native انگلیسی code-switching + ITN)
+  { file: "vi.tzf", name: "Vietnamese", langs: ["vi"], mb: 35.1 },
+  // Germanic (TZF7, tinyasr 9: Zapformer c6 NO LSTM, dual Norwegian Bokmål/Nynorsk + strict diacritic isolation + native انگلیسی CS)
+  { file: "nl-sv-no-da-is-af.tzf", name: "Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans", langs: ["nl", "sv", "no-Bokmål", "no-Nynorsk", "da", "is", "af"], mb: 36.5 },
+  // Japanese (TZF7, tinyasr 9: Zapformer c6 NO LSTM, 3 writing systems: Standard, Pure Hiragana, Pure Katakana + native انگلیسی CS)
+  { file: "ja.tzf", name: "Japanese (Standard, Hiragana, Katakana)", langs: ["ja", "ja-Hira", "ja-Kana"], mb: 37.0 },
+  // Hebrew (TZF7, tinyasr 9: Zapformer c6 NO LSTM, unvocalized Modern Hebrew + native انگلیسی CS + ITN)
+  { file: "he.tzf", name: "Hebrew", langs: ["he"], mb: 36.1 },
+  // Kazakh + Kyrgyz (TZF7, tinyasr 9: Zapformer c6 NO LSTM, strict Cyrillic isolation + native Russian & انگلیسی code-switching)
+  { file: "kk-ky.tzf", name: "Kazakh, Kyrgyz", langs: ["kk", "ky"], mb: 36.0 },
+  // Thai + Lao (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Thai & Lao scripts + native انگلیسی code-switching)
+  { file: "th-lo.tzf", name: "Thai, Lao", langs: ["th", "lo"], mb: 35.1 },
+  // Burmese (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Myanmar script + native انگلیسی code-switching)
+  { file: "my.tzf", name: "Burmese", langs: ["my"], mb: 34.2 },
+  // East Indic + Sinhala (TZF7, tinyasr 9: Zapformer c6 NO LSTM, 6 scripts: Gujarati, Bengali, Gurmukhi, Sinhala, Odia, Assamese + native انگلیسی CS)
+  { file: "gu-bn-pa-si-or-as.tzf", name: "Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese", langs: ["gu", "bn", "pa", "si", "or", "as"], mb: 36.5 },
+  // Dravidian (TZF7, tinyasr 9: Zapformer c6 NO LSTM, 4 scripts: Tamil, Telugu, Kannada, Malayalam + native انگلیسی CS)
+  { file: "ta-te-kn-ml.tzf", name: "Tamil, Telugu, Kannada, Malayalam", langs: ["ta", "te", "kn", "ml"], mb: 37.0 },
+  // Uralic (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Hungarian, Finnish, Estonian + native انگلیسی CS)
+  { file: "hu-fi-et.tzf", name: "Hungarian, Finnish, Estonian", langs: ["hu", "fi", "et"], mb: 36.2 },
+  // Romanian + Albanian (TZF7, tinyasr 9: Zapformer c6 NO LSTM, strict per-language blocks + native انگلیسی CS)
+  { file: "ro-sq.tzf", name: "Romanian, Albanian", langs: ["ro", "sq"], mb: 35.1 },
+  // Greek (TZF7, tinyasr 9: Zapformer c6 NO LSTM, full monotonic Greek + final sigma + native انگلیسی CS)
+  { file: "el.tzf", name: "Greek", langs: ["el"], mb: 34.2 },
+  // Georgian + Armenian (TZF7, tinyasr 9: Zapformer c6 NO LSTM, strict per-language blocks + GigaAM-Multi-v2 labels + native انگلیسی CS)
+  { file: "ka-hy.tzf", name: "Georgian, Armenian", langs: ["ka", "hy"], mb: 35.1 },
+  // Cantonese (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Traditional HK Cantonese + colloquial + formal + native انگلیسی CS)
+  { file: "yue.tzf", name: "Cantonese", langs: ["yue"], mb: 37.9 },
+  // Baltic (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Lithuanian + Latvian + native انگلیسی CS)
+  { file: "lt-lv.tzf", name: "Lithuanian, Latvian", langs: ["lt", "lv"], mb: 35.1 },
+  // Kurdish (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Kurmanji Hawar Latin + Sorani Arabic + native انگلیسی CS)
+  { file: "ku.tzf", name: "Kurdish (Kurmanji, Sorani)", langs: ["ku-Kurmanji", "ku-Sorani"], mb: 35.1 },
+  // Tatar + Bashkir (TZF7, tinyasr 9: Zapformer c6 NO LSTM, strict Cyrillic isolation + GigaAM-Multi-v2 labels + Russian & انگلیسی CS)
+  { file: "tt-ba.tzf", name: "Tatar, Bashkir", langs: ["tt", "ba"], mb: 36.0 },
+  // Mongolian (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Cyrillic ө/ү + انگلیسی & Russian CS)
+  { file: "mn.tzf", name: "Mongolian", langs: ["mn"], mb: 35.0 },
+  // Tajik (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Cyrillic ғ/ӣ/қ/ӯ/ҳ/ҷ + Russian & انگلیسی CS)
+  { file: "tg.tzf", name: "Tajik", langs: ["tg"], mb: 35.0 },
+  // Turkmen (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Latin ä/ç/ž/ň/ö/ş/ü/ý + Russian & انگلیسی CS)
+  { file: "tk.tzf", name: "Turkmen", langs: ["tk"], mb: 35.0 },
+  // Amharic (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Ge'ez fidel + Ethiopic punctuation + native انگلیسی CS)
+  { file: "am.tzf", name: "Amharic", langs: ["am"], mb: 35.0 },
+  // Belarusian (TZF7, tinyasr 9: Zapformer c6 NO LSTM, Cyrillic ў/і/ё + Russian & انگلیسی CS)
+  { file: "be.tzf", name: "Belarusian", langs: ["be"], mb: 35.1 },
+  // Bengali (TZF7, tinyasr 9: Zapformer c6 NO LSTM, dedicated 3.3k h SraVaani+OmiKhan+Gemma4 + native انگلیسی CS)
+  { file: "bn.tzf", name: "Bengali", langs: ["bn"], mb: 34.2 },
 ];
 // fetches name.gz, or name itself when there's no .gz
 async function fetchModelFile(name) {
@@ -319,13 +388,44 @@ async function gunzip(buf) {
   if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
-const NAMES = { en: "انگلیسی", ru: "Ð ÑƒÑÑÐºÐ¸Ð¹", uk: "Ð£ÐºÑ€Ð°Ñ—Ð½ÑÑŒÐºÐ°", es: "EspaÃ±ol", it: "Italiano", pt: "PortuguÃªs", uz: "OÊ»zbekcha", fa: "فارسی", km: "ážáŸ’áž˜áŸ‚ážš", ar: "Ø§Ù„Ø¹Ø±Ø¨ÙŠØ©", id: "Bahasa Indonesia", ms: "Bahasa Melayu", fr: "FranÃ§ais", de: "Deutsch", zh: "ä¸­æ–‡", tr: "TÃ¼rkÃ§e", az: "AzÉ™rbaycan dili", hi: "à¤¹à¤¿à¤¨à¥à¤¦à¥€", mr: "à¤®à¤°à¤¾à¤ à¥€", ur: "Ø§Ø±Ø¯Ùˆ", pl: "Polski", cs: "ÄŒeÅ¡tina", sk: "SlovenÄina", bg: "Ð‘ÑŠÐ»Ð³Ð°Ñ€ÑÐºÐ¸", sr: "Ð¡Ñ€Ð¿ÑÐºÐ¸", sr_latn: "Srpski (Latinica)", hr: "Hrvatski", bs: "Bosanski", sl: "SlovenÅ¡Äina", mk: "ÐœÐ°ÐºÐµÐ´Ð¾Ð½ÑÐºÐ¸", gu: "àª—à«àªœàª°àª¾àª¤à«€", bn: "à¦¬à¦¾à¦‚à¦²à¦¾", pa: "à¨ªà©°à¨œà¨¾à¨¬à©€", si: "à·ƒà·’à¶‚à·„à¶½", or: "à¬“à¬¡à¬¼à¬¿à¬†", as: "à¦…à¦¸à¦®à§€à¦¯à¦¼à¦¾", ta: "à®¤à®®à®¿à®´à¯", te: "à°¤à±†à°²à±à°—à±", kn: "à²•à²¨à³à²¨à²¡", ml: "à´®à´²à´¯à´¾à´³à´‚", hu: "Magyar", fi: "Suomi", et: "Eesti", ro: "RomÃ¢nÄƒ", sq: "Shqip", el: "Î•Î»Î»Î·Î½Î¹ÎºÎ¬", ka: "áƒ¥áƒáƒ áƒ—áƒ£áƒšáƒ˜", hy: "Õ€Õ¡ÕµÕ¥Ö€Õ¥Õ¶", yue: "å»£æ±è©±", lt: "LietuviÅ³", lv: "LatvieÅ¡u", ku: "KurdÃ®", kmr: "KurmancÃ®", ckb: "Ú©ÙˆØ±Ø¯ÛŒÛŒ Ù†Ø§ÙˆÛ•Ù†Ø¯ÛŒ", tt: "Ð¢Ð°Ñ‚Ð°Ñ€Ñ‡Ð°", ba: "Ð‘Ð°ÑˆÒ¡Ð¾Ñ€Ñ‚ÑÐ°", mn: "ÐœÐ¾Ð½Ð³Ð¾Ð»", tg: "Ð¢Ð¾Ò·Ð¸ÐºÓ£", tk: "TÃ¼rkmenÃ§e", am: "áŠ áˆ›áˆ­áŠ›", be: "Ð‘ÐµÐ»Ð°Ñ€ÑƒÑÐºÐ°Ñ" };
+const NAMES = { en: "انگلیسی", ru: "Русский", uk: "Українська", es: "Español", it: "Italiano", pt: "Português", uz: "Oʻzbekcha", fa: "فارسی", km: "ខ្មែរ", ar: "العربية", id: "Bahasa Indonesia", ms: "Bahasa Melayu", fr: "Français", de: "Deutsch", zh: "中文", tr: "Türkçe", az: "Azərbaycan dili", hi: "हिन्दी", mr: "मराठी", ur: "اردو", pl: "Polski", cs: "Čeština", sk: "Slovenčina", bg: "Български", sr: "Српски", sr_latn: "Srpski (Latinica)", hr: "Hrvatski", bs: "Bosanski", sl: "Slovenščina", mk: "Македонски", gu: "ગુજરાતી", bn: "বাংলা", pa: "ਪੰਜਾਬੀ", si: "සිංහල", or: "ଓଡ଼ିଆ", as: "অসমীয়া", ta: "தமிழ்", te: "తెలుగు", kn: "ಕನ್ನಡ", ml: "മലയാളം", hu: "Magyar", fi: "Suomi", et: "Eesti", ro: "Română", sq: "Shqip", el: "Ελληνικά", ka: "ქართული", hy: "Հայերեն", yue: "廣東話", lt: "Lietuvių", lv: "Latviešu", ku: "Kurdî", kmr: "Kurmancî", ckb: "کوردیی ناوەندی", tt: "Татарча", ba: "Башҡортса", mn: "Монгол", tg: "Тоҷикӣ", tk: "Türkmençe", am: "አማርኛ", be: "Беларуская" };
 // Auto-detect: the model each language is recognized with (en, ru: the en-ru-uk model). tinylid v14 (60 classes, 2026-11-23)
 // knows Indonesian and Malay (-> id-ms.tzf: one model for both, so tinylid's id/ms mix-ups stay inside it and the code picks
 // the spelling), French and German (-> fr-de.tzf), Mandarin (zh -> zh.tzf, Simplified unless the Traditional variant was
 // picked; Cantonese, yue, has no model yet), Turkish and Azerbaijani (-> tr-az.tzf), Hindi, Marathi, and Urdu (-> hi-mr-ur.tzf); Arabic is not here yet, so its model is chosen from the model list
 
-const MODEL_OF = { en: 0, fa: 1 };
+const MODEL_OF = { en: 0, ru: 0, uk: 0, es: 1, it: 1, pt: 1, uz: 2, fa: 3, km: 4, id: MODELS.findIndex(m => m.file === "id-ms.tzf"), ms: MODELS.findIndex(m => m.file === "id-ms.tzf"),
+  fr: MODELS.findIndex(m => m.file === "fr-de.tzf"), de: MODELS.findIndex(m => m.file === "fr-de.tzf"),
+  zh: MODELS.findIndex(m => m.file === "zh.tzf"),
+  tr: MODELS.findIndex(m => m.file === "tr-az.tzf"), az: MODELS.findIndex(m => m.file === "tr-az.tzf"),
+  hi: MODELS.findIndex(m => m.file === "hi-mr-ur.tzf"), mr: MODELS.findIndex(m => m.file === "hi-mr-ur.tzf"), ur: MODELS.findIndex(m => m.file === "hi-mr-ur.tzf"),
+  pl: MODELS.findIndex(m => m.file === "pl-cs-sk.tzf"), cs: MODELS.findIndex(m => m.file === "pl-cs-sk.tzf"), sk: MODELS.findIndex(m => m.file === "pl-cs-sk.tzf"),
+  bg: MODELS.findIndex(m => m.file === "bg-sr-hr-bs-sl-mk.tzf"), sr: MODELS.findIndex(m => m.file === "bg-sr-hr-bs-sl-mk.tzf"), hr: MODELS.findIndex(m => m.file === "bg-sr-hr-bs-sl-mk.tzf"),
+  bs: MODELS.findIndex(m => m.file === "bg-sr-hr-bs-sl-mk.tzf"), sl: MODELS.findIndex(m => m.file === "bg-sr-hr-bs-sl-mk.tzf"), mk: MODELS.findIndex(m => m.file === "bg-sr-hr-bs-sl-mk.tzf"),
+  ko: MODELS.findIndex(m => m.file === "ko.tzf"), vi: MODELS.findIndex(m => m.file === "vi.tzf"),
+  nl: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"), sv: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"),
+  no: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"), nn: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"),
+  da: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"), is: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"),
+  af: MODELS.findIndex(m => m.file === "nl-sv-no-da-is-af.tzf"),
+  ja: MODELS.findIndex(m => m.file === "ja.tzf"),
+  he: MODELS.findIndex(m => m.file === "he.tzf"),
+  kk: MODELS.findIndex(m => m.file === "kk-ky.tzf"), ky: MODELS.findIndex(m => m.file === "kk-ky.tzf"),
+  gu: MODELS.findIndex(m => m.file === "gu-bn-pa-si-or-as.tzf"), bn: MODELS.findIndex(m => m.file === "gu-bn-pa-si-or-as.tzf"),
+  pa: MODELS.findIndex(m => m.file === "gu-bn-pa-si-or-as.tzf"), si: MODELS.findIndex(m => m.file === "gu-bn-pa-si-or-as.tzf"),
+  or: MODELS.findIndex(m => m.file === "gu-bn-pa-si-or-as.tzf"), as: MODELS.findIndex(m => m.file === "gu-bn-pa-si-or-as.tzf"),
+  ta: MODELS.findIndex(m => m.file === "ta-te-kn-ml.tzf"), te: MODELS.findIndex(m => m.file === "ta-te-kn-ml.tzf"),
+  kn: MODELS.findIndex(m => m.file === "ta-te-kn-ml.tzf"), ml: MODELS.findIndex(m => m.file === "ta-te-kn-ml.tzf"),
+  hu: MODELS.findIndex(m => m.file === "hu-fi-et.tzf"), fi: MODELS.findIndex(m => m.file === "hu-fi-et.tzf"),
+  et: MODELS.findIndex(m => m.file === "hu-fi-et.tzf"),
+  ro: MODELS.findIndex(m => m.file === "ro-sq.tzf"), sq: MODELS.findIndex(m => m.file === "ro-sq.tzf"),
+  el: MODELS.findIndex(m => m.file === "el.tzf"),
+  ka: MODELS.findIndex(m => m.file === "ka-hy.tzf"), hy: MODELS.findIndex(m => m.file === "ka-hy.tzf"),
+  lt: MODELS.findIndex(m => m.file === "lt-lv.tzf"), lv: MODELS.findIndex(m => m.file === "lt-lv.tzf"),
+  kmr: MODELS.findIndex(m => m.file === "ku.tzf"), ckb: MODELS.findIndex(m => m.file === "ku.tzf"), ku: MODELS.findIndex(m => m.file === "ku.tzf"),
+  tt: MODELS.findIndex(m => m.file === "tt-ba.tzf"), ba: MODELS.findIndex(m => m.file === "tt-ba.tzf"),
+  mn: MODELS.findIndex(m => m.file === "mn.tzf"),
+  tg: MODELS.findIndex(m => m.file === "tg.tzf"),
+  tk: MODELS.findIndex(m => m.file === "tk.tzf") };
 // tinylid runs once the speech heard so far (pauses not counted) is this long; its top language counts when this sure.
 // Later checks hear more and can still correct an earlier verdict (a short window is often unsure or wrong).
 const LID_AT = [[1, 0.85], [2, 0.75], [5, 0.6], [10, 0.6], [20, 0.6]];
@@ -351,7 +451,7 @@ const langName = l => {
   return v ? `${name} (${v})` : name;
 };
 const auto = () => $("model").value === "auto";
-// the model's own code for a language: tinylid's "uz" â†’ the variant picked for it ("uz-Cyrl"; the model's first by
+// the model's own code for a language: tinylid's "uz" → the variant picked for it ("uz-Cyrl"; the model's first by
 // default)
 const CODES = { nn: "no-Nynorsk", kmr: "ku-Kurmanji", ckb: "ku-Sorani" };
 function code(file, l) {
@@ -433,13 +533,13 @@ function getModel(i) {
   let done; const p = new Promise(r => done = r); loading[M.file] = { p, done };
   (async () => {
     const dl = $("dl"); dl.hidden = false;
-    const show = (a, b) => dl.innerHTML = `در حال دانلود مدل ${esc(M.name)}… <progress value="${a}" max="${b || 1}"></progress> ${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
+    const show = (a, b) => dl.innerHTML = `Downloading the ${esc(M.name)} model… <progress value="${a}" max="${b || 1}"></progress> ${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
     try {
       const r = await fetchModelFile(BASE + M.file);
       const total = +r.headers.get("content-length") || M.mb * 1e6, rd = r.body.getReader(), parts = [];
       let got = 0; show(0, total);
       for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; show(got, total); }
-      dl.innerHTML = `در حال آماده‌سازی مدل ${esc(M.name)}…`;
+      dl.innerHTML = `Loading the ${esc(M.name)} model…`;
       const buf = await gunzip(await new Blob(parts).arrayBuffer());
       worker.postMessage({ type: "model", file: M.file, buf }, [buf]);
     } catch (err) { dl.innerHTML = `Could not download ${esc(BASE + M.file)}: ${esc(err.message)}`; }
@@ -502,9 +602,9 @@ function onWorker(ev) {
     }
     show();
   } else if (m.type === "progress") {
-    status(`در حال تبدیل گفتار… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}%`);
+    status(`Transcribing… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}%`);
   } else if (m.type === "filedone") {
-    status(`Done (${esc(langName(m.lang))}): ${(1 / m.rtf).toFixed(1)}Ã— faster than real time on this device. Click a word to play from it.`);
+    status(`Done (${esc(langName(m.lang))}): ${(1 / m.rtf).toFixed(1)}× faster than real time on this device. Click a word to play from it.`);
     busy(false);
   }
 }
@@ -580,7 +680,7 @@ const likeliest = r => r.top.find(t => t.lang in MODEL_OF && t.p >= 0.1) || null
 // tinylid's last answer: its top 5 languages, the speech it heard, and whether that counted
 function showLid(r, sec, minP) {
   const el = $("lid"); el.hidden = false;
-  el.textContent = `tinylid, ${sec.toFixed(1)} s of speech: ` + r.top.map(t => `${t.lang} ${Math.round(100 * t.p)}%`).join(" Â· ")
+  el.textContent = `tinylid, ${sec.toFixed(1)} s of speech: ` + r.top.map(t => `${t.lang} ${Math.round(100 * t.p)}%`).join(" · ")
     + (r.p >= minP && r.lang !== "other" ? "" : `  (not sure: needs ${Math.round(100 * minP)}%)`);
 }
 
@@ -593,7 +693,7 @@ $("mic").onclick = async () => {
   const mi = auto() ? MODEL_OF[startLang] : +$("model").value;
   busy(true);
   try {
-    if (!loaded[MODELS[mi].file]) status("در حال دانلود مدل…");
+    if (!loaded[MODELS[mi].file]) status("Downloading the model…");
     await getModel(mi);
     recAudio = [];
     newPara();  // a new recording, a new paragraph
@@ -621,8 +721,8 @@ $("mic").onclick = async () => {
     const { stream, ctx } = await openMic(true, onChunk);
     worker.postMessage({ type: "start", file: MODELS[mi].file, lang: code(MODELS[mi].file, startLang || theLang()) });
     recording = { stream, ctx, rec };
-    $("mic").disabled = false; $("mic").textContent = "■ توقف ضبط"; $("mic").classList.add("on");
-    status(auto() ? `در حال گوش‌دادن… (${esc(langName(startLang))}, detecting the language)` : "در حال گوش‌دادن…");
+    $("mic").disabled = false; $("mic").textContent = "■ Stop"; $("mic").classList.add("on");
+    status(auto() ? `Listening… (${esc(langName(startLang))}, detecting the language)` : "Listening…");
   } catch (err) { busy(false); status("Microphone: " + esc(err.message)); }
 };
 // one detection at a time, at 1, 2 and 5 s of speech (pauses do not count); a sure answer that is not the current language switches
@@ -639,12 +739,12 @@ function autoStep(rec) {
     if (!r) return;
     if (!r.sure) return;  // not sure: keep going (the next check hears more; at Stop the likeliest may be taken)
     if (!(r.lang in MODEL_OF)) {
-      if (recording?.rec === rec) status(`در حال گوش‌دادن… this sounds like ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%), which no model recognizes yet; staying with ${esc(langName(rec.lang))}`);
+      if (recording?.rec === rec) status(`Listening… this sounds like ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%), which no model recognizes yet; staying with ${esc(langName(rec.lang))}`);
       return;
     }
     if (r.lang === rec.lang) {
       rec.confirmed = true; saveLang(r.lang);
-      if (recording?.rec === rec) status(`در حال گوش‌دادن… ${esc(langName(r.lang))} (detected, ${Math.round(100 * r.p)}%)`);
+      if (recording?.rec === rec) status(`Listening… ${esc(langName(r.lang))} (detected, ${Math.round(100 * r.p)}%)`);
       return;
     }
     if (rec.confirmed && r.p < 0.8) return;  // a confirmed language moves only on a clearly surer answer (no ru/uk flip-flop)
@@ -674,14 +774,14 @@ async function finalCheck(rec) {
 }
 async function switchTo(rec, r, sure = true) {
   const mi = MODEL_OF[r.lang];
-  if (recording?.rec === rec) status(`در حال گوش‌دادن… switching to ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%)${loaded[MODELS[mi].file] ? "" : ", downloading its model"}`);
+  if (recording?.rec === rec) status(`Listening… switching to ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%)${loaded[MODELS[mi].file] ? "" : ", downloading its model"}`);
   await getModel(mi);
   if ((recording && recording.rec !== rec) || fileMode || rec.cleared || (rec.done && paras[paras.length - 1] !== rec.para)) return;  // something newer started meanwhile
   rec.lang = r.lang; rec.file = MODELS[mi].file;
   const live = recording?.rec === rec;
   worker.postMessage({ type: "replay", file: rec.file, lang: code(rec.file, r.lang), chunks: recAudio.map(c => c.slice()), finish: !live });
   const what = `${esc(langName(r.lang))} (${sure ? "detected" : "likeliest, not sure"}, ${Math.round(100 * r.p)}%)`;
-  status(live ? `در حال گوش‌دادن… ${what}` : `Done: ${what}`);
+  status(live ? `Listening… ${what}` : `Done: ${what}`);
 }
 // The microphone at the device's own rate (a 16 kHz AudioContext on a 48 kHz input gives silence on some setups),
 // resampled to 16 kHz in the worklet (linear interpolation over a 3-tap average), 40 ms pieces to onChunk.
@@ -710,7 +810,7 @@ function stopMic() {
   closeMic(r);
   if (auto() && r.rec && !r.rec.cleared) finalCheck(r.rec);
   worker.postMessage({ type: "stop" });
-  $("mic").textContent = "● شروع ضبط"; $("mic").classList.remove("on"); busy(false);
+  $("mic").textContent = "● Record"; $("mic").classList.remove("on"); busy(false);
   status("ضبط متوقف شد.");
   $("save").hidden = !recAudio.length;
   // the recording becomes playable: click a word to hear it from there, words light up as it plays
@@ -750,7 +850,7 @@ async function transcribeFile(f) {
   busy(true);
   try {
     const mi = +$("model").value;
-    status(`در حال پردازش ${esc(f.name)}…`);
+    status(`Decoding ${esc(f.name)}…`);
     const tmp = new AudioContext(), dec = await tmp.decodeAudioData(await f.arrayBuffer()); tmp.close();
     const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000);
     const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
@@ -769,17 +869,17 @@ async function transcribeFile(f) {
         if (r?.sure) break;
       }
       let mi2;
-      if (r?.sure && r.lang in MODEL_OF) { L = r.lang; mi2 = MODEL_OF[L]; saveLang(L); status(`Detected ${esc(langName(L))} (${Math.round(100 * r.p)}%)â€¦`); }
+      if (r?.sure && r.lang in MODEL_OF) { L = r.lang; mi2 = MODEL_OF[L]; saveLang(L); status(`Detected ${esc(langName(L))} (${Math.round(100 * r.p)}%)…`); }
       else {
         // not sure: the likeliest, unless that is little more than a guess (LID_MOVE) and there is a remembered language
         const t = first && !first.sure ? likeliest(first) : null;
-        if (t && (t.p >= LID_MOVE || !savedLang())) { L = t.lang; mi2 = MODEL_OF[L]; status(`Language not clear; using the likeliest, ${esc(langName(L))} (${Math.round(100 * t.p)}%)â€¦`); }
-        else { L = lastLang(); mi2 = MODEL_OF[L]; status(r?.sure ? `This sounds like ${esc(langName(r.lang))}, which no model recognizes yet; using ${esc(langName(L))}â€¦` : `Language not clear; using ${esc(langName(L))}â€¦`); }
+        if (t && (t.p >= LID_MOVE || !savedLang())) { L = t.lang; mi2 = MODEL_OF[L]; status(`Language not clear; using the likeliest, ${esc(langName(L))} (${Math.round(100 * t.p)}%)…`); }
+        else { L = lastLang(); mi2 = MODEL_OF[L]; status(r?.sure ? `This sounds like ${esc(langName(r.lang))}, which no model recognizes yet; using ${esc(langName(L))}…` : `Language not clear; using ${esc(langName(L))}…`); }
       }
       file = MODELS[mi2].file;
       await getModel(mi2);
     } else await getModel(mi);
-    status("در حال تبدیل گفتار…");
+    status("Transcribing…");
     worker.postMessage({ type: "file", file, x, lang: code(file, L) }, [x.buffer]);
   } catch (err) { busy(false); status("Could not decode the file: " + esc(err.message)); }
 }
@@ -813,7 +913,5 @@ if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in na
 }
 boot().catch(err => status("Failed to start: " + esc(err.message)));
 </script>
-<script>if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));}</script>
 </body>
 </html>
-

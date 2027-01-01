@@ -1,38 +1,16 @@
-const SHELL_CACHE = "ava-shell-v2";
-const MODEL_CACHE = "ava-models-v2";
-const SHELL = ["./", "./manifest.webmanifest", "./icon.svg"];
-
-self.addEventListener("install", event => {
-  event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(SHELL)));
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", event => {
-  event.waitUntil((async () => {
-    const keep = new Set([SHELL_CACHE, MODEL_CACHE]);
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith("ava-") && !keep.has(key)).map(key => caches.delete(key)));
-    await self.clients.claim();
-  })());
-});
-
-self.addEventListener("fetch", event => {
-  const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
-
-  const url = new URL(request.url);
-  const isModel = url.pathname.includes("/models/");
-  event.respondWith((async () => {
-    const cache = await caches.open(isModel ? MODEL_CACHE : SHELL_CACHE);
-    const cached = await cache.match(request);
-    try {
-      const response = await fetch(request);
-      if (response.ok && response.type === "basic") {
-        try { await cache.put(request, response.clone()); } catch (error) { console.warn("Cache write failed", error); }
-      }
-      return response;
-    } catch {
-      return cached || Response.error();
-    }
-  })());
+// Cross-origin isolation for a static host (GitHub Pages can't set headers): every response this page and its workers
+// get comes back with COOP / COEP, so SharedArrayBuffer and WebAssembly threads work (index.html registers it).
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", ev => ev.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", ev => {
+  const r = ev.request;
+  if (r.cache === "only-if-cached" && r.mode !== "same-origin") return;
+  ev.respondWith(fetch(r).then(res => {
+    if (res.status === 0) return res;  // opaque: as it is
+    const h = new Headers(res.headers);
+    h.set("Cross-Origin-Opener-Policy", "same-origin");
+    h.set("Cross-Origin-Embedder-Policy", "require-corp");
+    h.set("Cross-Origin-Resource-Policy", "cross-origin");
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+  }));
 });
