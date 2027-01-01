@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tinyasr on device</title>
+<title>آوا | تبدیل گفتار فارسی به متن</title>
 <style>
 
 :root {
@@ -19,7 +19,7 @@
 }
 * { box-sizing:border-box; }
 html { min-height:100%; background:var(--bg); }
-body { margin:0; min-height:100vh; padding:32px 16px 56px; background:
+body { direction:rtl; margin:0; min-height:100vh; padding:32px 16px 56px; background:
   radial-gradient(ellipse at 12% 0%,rgba(101,88,232,.10),transparent 34%),var(--bg);
   color:var(--text); font:15px/1.7 Tahoma,"Vazirmatn","Segoe UI",sans-serif; }
 main { width:min(920px,100%); margin:0 auto; padding:28px; border:1px solid var(--line);
@@ -70,10 +70,10 @@ select { min-width:130px; }
   <div class="sub">تبدیل گفتار روی همین دستگاه انجام می‌شود؛ فایل صوتی به سرور ارسال نمی‌شود.
     <a href="https://github.com/dkaraush/tinyasr">tinyasr</a></div>
   <div class="bar">
-    <button id="mic" class="primary" disabled>● Record</button>
-    <select id="model" disabled></select>
-    <select id="lang" disabled></select>
-    <label class="file" id="filebtn">Transcribe a file…<input type="file" id="file" accept="audio/*,video/*" disabled></label>
+    <button id="mic" class="primary" disabled>● شروع ضبط</button>
+    <select id="model" disabled hidden aria-hidden="true" tabindex="-1"></select>
+    <select id="lang" disabled hidden aria-hidden="true" tabindex="-1"><option value="fa">فارسی</option></select>
+    <label class="file" id="filebtn">انتخاب فایل صوتی یا ویدیویی<input type="file" id="file" accept="audio/*,video/*" disabled></label>
     <button id="clear" disabled>پاک‌کردن متن</button>
     <button id="save" hidden>ذخیره فایل صوتی</button>
   </div>
@@ -450,7 +450,7 @@ const langName = l => {
   const name = NAMES[b] || (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(b); } catch { return b; } })();
   return v ? `${name} (${v})` : name;
 };
-const auto = () => $("model").value === "auto";
+const auto = () => false;
 // the model's own code for a language: tinylid's "uz" → the variant picked for it ("uz-Cyrl"; the model's first by
 // default)
 const CODES = { nn: "no-Nynorsk", kmr: "ku-Kurmanji", ckb: "ku-Sorani" };
@@ -483,19 +483,12 @@ let paras = [[]], frozen = [], openW = [], tail = [];  // frozen words, per reco
 const loaded = {}, loading = {};
 
 function fillLangs() {
-  $("lang").hidden = auto();
-  if (auto()) return;
-  const M = MODELS[+$("model").value], keep = $("lang").value;
-  $("lang").innerHTML = M.langs.map(l => `<option value="${l}">${esc(langName(l))}</option>`).join("");
-  const ui = "fa";
-  const v = variantOf(M, ui);
-  $("lang").value = M.langs.includes(keep) ? keep : M.langs.includes(v) ? v : M.langs[0];
+  // Persian-only mode: keep the internal selectors fixed and hidden.
+  $("model").value = "3"; // fa.tzf in the original model catalogue
+  $("lang").value = "fa";
+  $("model").hidden = true;
+  $("lang").hidden = true;
 }
-// a variant picked by hand ("uz-Cyrl") is the one auto-detect uses for its language too
-$("lang").addEventListener("change", () => {
-  const t = $("lang").value;
-  if (t.includes("-")) try { localStorage.setItem("tinyasr.variant." + base(t), t); } catch {}
-});
 
 const threads = self.crossOriginIsolated && typeof SharedArrayBuffer === "function" ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 const get = f => fetch(f).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); });
@@ -509,11 +502,10 @@ function engineWorker(id) {
   return w;
 }
 async function boot() {
-  $("model").insertAdjacentHTML("beforeend", `<option value="auto">تشخیص خودکار زبان</option>`);
-  for (const [i, M] of MODELS.entries()) $("model").insertAdjacentHTML("beforeend", `<option value="${i}">${esc(M.name)}</option>`);
-  $("model").value = "1";
+  $("model").innerHTML = `<option value="3">فارسی</option>`;
+  $("model").value = "3";
+  $("lang").value = "fa";
   fillLangs();
-  lidBoot().catch(err => console.warn("tinylid:", err));
   const [wasm, vad, para, mt] = await Promise.all([
     pick("tinyasr"),
     fetchModelFile(BASE + "silero_vad.onnx").then(r => r.arrayBuffer()).then(gunzip),
@@ -586,7 +578,7 @@ function onWorker(ev) {
   const m = ev.data;
   if (m.type === "ready") {
     ready = true; ["mic", "model", "lang", "clear", "file"].forEach(id => $(id).disabled = false);
-    status(`آماده‌به‌کار${m.threads > 1 ? ` (${m.threads} رشته پردازشی)` : ""}. مدل هنگام اولین استفاده دانلود می‌شود.`);
+    status(`آماده‌به‌کار${m.threads > 1 ? ` (${m.threads} رشته پردازشی)` : ""}. مدل فارسی هنگام اولین استفاده دانلود می‌شود.`);
   } else if (m.type === "loaded") {
     loaded[m.file] = true; $("dl").hidden = true; loading[m.file].done();
   } else if (m.type === "error") {
@@ -602,7 +594,7 @@ function onWorker(ev) {
     }
     show();
   } else if (m.type === "progress") {
-    status(`Transcribing… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}%`);
+    status(`در حال تبدیل گفتار فارسی به متن… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}٪`);
   } else if (m.type === "filedone") {
     status(`Done (${esc(langName(m.lang))}): ${(1 / m.rtf).toFixed(1)}× faster than real time on this device. Click a word to play from it.`);
     busy(false);
@@ -685,12 +677,12 @@ function showLid(r, sec, minP) {
 }
 
 
-$("model").onchange = fillLangs;
+// مدل و زبان در این نسخه ثابت و فقط فارسی هستند.
 $("mic").onclick = async () => {
   if (recording) { stopMic(); return; }
   fileMode = false; $("player").style.display = "none"; $("save").hidden = true;
-  const startLang = auto() ? lastLang() : null;
-  const mi = auto() ? MODEL_OF[startLang] : +$("model").value;
+  const startLang = "fa";
+  const mi = 3;
   busy(true);
   try {
     if (!loaded[MODELS[mi].file]) status("Downloading the model…");
@@ -721,7 +713,7 @@ $("mic").onclick = async () => {
     const { stream, ctx } = await openMic(true, onChunk);
     worker.postMessage({ type: "start", file: MODELS[mi].file, lang: code(MODELS[mi].file, startLang || theLang()) });
     recording = { stream, ctx, rec };
-    $("mic").disabled = false; $("mic").textContent = "■ Stop"; $("mic").classList.add("on");
+    $("mic").disabled = false; $("mic").textContent = "■ توقف ضبط"; $("mic").classList.add("on");
     status(auto() ? `Listening… (${esc(langName(startLang))}, detecting the language)` : "Listening…");
   } catch (err) { busy(false); status("Microphone: " + esc(err.message)); }
 };
@@ -810,7 +802,7 @@ function stopMic() {
   closeMic(r);
   if (auto() && r.rec && !r.rec.cleared) finalCheck(r.rec);
   worker.postMessage({ type: "stop" });
-  $("mic").textContent = "● Record"; $("mic").classList.remove("on"); busy(false);
+  $("mic").textContent = "● شروع ضبط"; $("mic").classList.remove("on"); busy(false);
   status("ضبط متوقف شد.");
   $("save").hidden = !recAudio.length;
   // the recording becomes playable: click a word to hear it from there, words light up as it plays
@@ -849,8 +841,8 @@ async function transcribeFile(f) {
   pl.style.height = video ? "" : "54px"; pl.style.background = video ? "#000" : "transparent";
   busy(true);
   try {
-    const mi = +$("model").value;
-    status(`Decoding ${esc(f.name)}…`);
+    const mi = 3;
+    status(`در حال آماده‌سازی فایل «${esc(f.name)}»…`);
     const tmp = new AudioContext(), dec = await tmp.decodeAudioData(await f.arrayBuffer()); tmp.close();
     const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000);
     const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
@@ -879,9 +871,9 @@ async function transcribeFile(f) {
       file = MODELS[mi2].file;
       await getModel(mi2);
     } else await getModel(mi);
-    status("Transcribing…");
+    status("در حال تبدیل گفتار فارسی به متن…");
     worker.postMessage({ type: "file", file, x, lang: code(file, L) }, [x.buffer]);
-  } catch (err) { busy(false); status("Could not decode the file: " + esc(err.message)); }
+  } catch (err) { busy(false); status("خواندن یا رمزگشایی فایل ناموفق بود: " + esc(err.message)); }
 }
 $("file").onchange = () => $("file").files[0] && transcribeFile($("file").files[0]);
 document.addEventListener("dragover", ev => ev.preventDefault());
@@ -911,7 +903,7 @@ if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in na
     if (!tried) location.reload();
   }).catch(err => console.warn("sw.js:", err));
 }
-boot().catch(err => status("Failed to start: " + esc(err.message)));
+boot().catch(err => status("راه‌اندازی ناموفق بود: " + esc(err.message)));
 </script>
 </body>
 </html>
