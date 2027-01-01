@@ -121,8 +121,8 @@ hr{border:0;border-top:1px solid var(--line);margin:25px 0}
     Set-Content -LiteralPath $IndexPath -Value $html -Encoding utf8
 
     # PWA files, Vercel headers and offline cache worker.
-    Copy-Item (Join-Path $PSScriptRoot "manifest.webmanifest") $ProjectDir -Force
-    Copy-Item (Join-Path $PSScriptRoot "icon.svg") $ProjectDir -Force
+    # Copy-Item (Join-Path $PSScriptRoot "manifest.webmanifest") $ProjectDir -Force
+    # Copy-Item (Join-Path $PSScriptRoot "icon.svg") $ProjectDir -Force
     Copy-Item (Join-Path $PSScriptRoot "sw-custom.js") (Join-Path $ProjectDir "sw.js") -Force
 
     $license = Join-Path $TempDir "LICENSE"
