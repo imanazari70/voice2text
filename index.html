@@ -374,11 +374,33 @@ const MODELS = [
   // Bengali (TZF7, tinyasr 9: Zapformer c6 NO LSTM, dedicated 3.3k h SraVaani+OmiKhan+Gemma4 + native انگلیسی CS)
   { file: "bn.tzf", name: "Bengali", langs: ["bn"], mb: 34.2 },
 ];
-// fetches name.gz, or name itself when there's no .gz
+// Persistent browser cache: model files survive page refreshes and browser restarts.
+// Bump this version only when the model assets themselves need to be refreshed.
+const MODEL_CACHE_NAME = "ava-model-assets-v2";
+async function cachedFetch(url) {
+  const absolute = new URL(url, document.baseURI).href;
+  if ("caches" in window) {
+    try {
+      const cache = await caches.open(MODEL_CACHE_NAME);
+      const hit = await cache.match(absolute);
+      if (hit) return hit;
+      const response = await fetch(absolute);
+      if (response.ok) {
+        try { await cache.put(absolute, response.clone()); } catch (e) { console.warn("Could not persist model cache", e); }
+      }
+      return response;
+    } catch (e) {
+      // Private browsing / storage restrictions: continue with ordinary network fetch.
+      console.warn("Persistent cache unavailable", e);
+    }
+  }
+  return fetch(absolute);
+}
+// Fetches name.gz, or name itself when there's no .gz. Both variants are cached.
 async function fetchModelFile(name) {
-  const r = await fetch(name + ".gz");
+  const r = await cachedFetch(name + ".gz");
   if (r.ok) return r;
-  const plain = await fetch(name);
+  const plain = await cachedFetch(name);
   if (!plain.ok) throw new Error(`${name}: ${plain.status} ${plain.statusText}`);
   return plain;
 }
@@ -522,19 +544,26 @@ function getModel(i) {
   const M = MODELS[i];
   if (loaded[M.file]) return Promise.resolve();
   if (loading[M.file]) return loading[M.file].p;
-  let done; const p = new Promise(r => done = r); loading[M.file] = { p, done };
+  let done, fail;
+  const p = new Promise((resolve, reject) => { done = resolve; fail = reject; });
+  loading[M.file] = { p, done, fail };
   (async () => {
     const dl = $("dl"); dl.hidden = false;
     const show = (a, b) => dl.innerHTML = `Downloading the ${esc(M.name)} model… <progress value="${a}" max="${b || 1}"></progress> ${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
     try {
       const r = await fetchModelFile(BASE + M.file);
+      // A Cache Storage hit is still read here, but it does not trigger a network download.
       const total = +r.headers.get("content-length") || M.mb * 1e6, rd = r.body.getReader(), parts = [];
       let got = 0; show(0, total);
-      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; show(got, total); }
+      for (;;) { const { done: end, value } = await rd.read(); if (end) break; parts.push(value); got += value.length; show(got, total); }
       dl.innerHTML = `Loading the ${esc(M.name)} model…`;
       const buf = await gunzip(await new Blob(parts).arrayBuffer());
       worker.postMessage({ type: "model", file: M.file, buf }, [buf]);
-    } catch (err) { dl.innerHTML = `Could not download ${esc(BASE + M.file)}: ${esc(err.message)}`; }
+    } catch (err) {
+      delete loading[M.file];
+      dl.innerHTML = `Could not load ${esc(BASE + M.file)}: ${esc(err.message)}`;
+      fail(err);
+    }
   })();
   return p;
 }
@@ -580,7 +609,8 @@ function onWorker(ev) {
     ready = true; ["mic", "model", "lang", "clear", "file"].forEach(id => $(id).disabled = false);
     status(`آماده‌به‌کار${m.threads > 1 ? ` (${m.threads} رشته پردازشی)` : ""}. مدل فارسی هنگام اولین استفاده دانلود می‌شود.`);
   } else if (m.type === "loaded") {
-    loaded[m.file] = true; $("dl").hidden = true; loading[m.file].done();
+    loaded[m.file] = true; $("dl").hidden = true;
+    if (loading[m.file]) { loading[m.file].done(); delete loading[m.file]; }
   } else if (m.type === "error") {
     status("خطا: " + esc(m.text));
   } else if (m.type === "events") {
