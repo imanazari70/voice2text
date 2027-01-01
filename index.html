@@ -384,7 +384,7 @@ const MODELS = [
 ];
 // Persistent browser cache: model files survive page refreshes and browser restarts.
 // Bump this version only when the model assets themselves need to be refreshed.
-const MODEL_CACHE_NAME = "ava-model-assets-v3";
+const MODEL_CACHE_NAME = "ava-model-assets-v2";
 async function cachedFetch(url) {
   const absolute = new URL(url, document.baseURI).href;
   if ("caches" in window) {
@@ -407,34 +407,13 @@ async function cachedFetch(url) {
   }
   return fetch(absolute);
 }
-// Fetches a model from the app's local /models folder first. If that asset was not
-// included in the Vercel deployment, fall back to the official TinyASR Hugging Face
-// model repository. Reject HTML fallback pages (some static hosts return them as 200).
+// Fetches name.gz, or name itself when there's no .gz. Both variants are cached.
 async function fetchModelFile(name) {
-  const isModelResponse = r => {
-    const type = (r.headers.get("content-type") || "").toLowerCase();
-    return r.ok && !type.includes("text/html");
-  };
-  const candidates = [name + ".gz", name];
-  let lastError = "";
-  for (const candidate of candidates) {
-    const url = new URL(candidate, document.baseURI).href;
-    try {
-      const r = await cachedFetch(url);
-      if (isModelResponse(r)) return r;
-      lastError = `${candidate}: ${r.status} ${r.statusText}${(r.headers.get("content-type") || "").includes("text/html") ? " (به‌جای فایل مدل، صفحه HTML دریافت شد)" : ""}`;
-      if ("caches" in window) { try { const c = await caches.open(MODEL_CACHE_NAME); await c.delete(url); } catch {} }
-    } catch (e) { lastError = `${candidate}: ${e.message || e}`; }
-  }
-  const file = name.split("/").pop() + ".gz";
-  const remote = `https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/${encodeURIComponent(file)}`;
-  try {
-    const r = await cachedFetch(remote);
-    if (isModelResponse(r)) return r;
-    throw new Error(`${r.status} ${r.statusText}`);
-  } catch (e) {
-    throw new Error(`دریافت مدل ${file} از مسیر محلی و مخزن رسمی ناموفق بود. ${lastError}؛ مخزن رسمی: ${e.message || e}`);
-  }
+  const r = await cachedFetch(name + ".gz");
+  if (r.ok) return r;
+  const plain = await cachedFetch(name);
+  if (!plain.ok) throw new Error(`${name}: ${plain.status} ${plain.statusText}`);
+  return plain;
 }
 // gzip data unpacked; anything else as it is (a plain file, or one the server already unpacked: Content-Encoding)
 async function gunzip(buf) {
@@ -665,9 +644,7 @@ function onWorker(ev) {
     loaded[m.file] = true; $("dl").hidden = true;
     if (loading[m.file]) { loading[m.file].done(); delete loading[m.file]; }
   } else if (m.type === "error") {
-    const pending = Object.keys(loading).find(file => loading[file]);
-    if (pending) { loading[pending].fail(new Error(m.text)); delete loading[pending]; }
-    status("خطا در آماده‌سازی مدل: " + esc(m.text));
+    status("خطا: " + esc(m.text));
   } else if (m.type === "events") {
     if (m.reset) { paras[paras.length - 1].length = 0; openW = []; tail = []; renderFrozen(); }  // in place: rec.para stays this array
     for (const e of m.ev) {
